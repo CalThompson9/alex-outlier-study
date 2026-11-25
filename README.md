@@ -34,16 +34,17 @@ python src/scripts/build.py
 python src/scripts/run.py --core 2
 ```
 
-`--core` pins to one logical CPU; keep it the same for every run. Finished runs are skipped on restart. Output goes to `results/runs.jsonl`.
+`--core` pins to one logical CPU; keep it the same for every run. Output goes to `results/runs.jsonl` with the CPU name and core. Finished runs on the same CPU and core are skipped on restart.
 
 | Experiment | Runs |
 |---|---|
-| `tune` | tries different B+Tree page sizes and search modes and keeps the fastest, so ALEX is compared against a B+Tree at its best (68 runs of 5 s) |
-| `main` | ALEX and the tuned B+Tree on each dataset and workload (12 runs of 60 s) |
+| `tune` | tries different B+Tree page sizes and search modes and keeps the fastest, so ALEX is compared against a B+Tree at its best (102 runs of 5 s) |
+| `main` | ALEX and the tuned B+Tree on each dataset and workload, three times each (36 runs of up to 60 s) |
+| `summary` | prints the median speed and index size of the `main` runs |
 
 To run one, name it: `run.py tune --core 2`. Run `tune` first.
 
-Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput and index and data size; ALEX runs in `main` add node counts, depth and prediction errors.
+Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput and index and data size; ALEX runs in `main` add node counts, depth, expansions and prediction errors. ALEX is told the fraction of inserts to expect in each workload.
 
 The authors' own benchmark is also built, as `build/alex_benchmark`.
 
@@ -58,8 +59,8 @@ Expected values are from the paper. "Up to" means the best case across its four 
 | Throughput, write-heavy | up to 4.0× higher (same figure), with a smaller lead than read-heavy | | |
 | Index size, read-only | up to 800× smaller | | |
 | Index size, read-heavy and write-heavy | up to 2000× smaller | | |
-| ALEX data nodes after bulk load | longitudes 4,450, lognormal 757 | | |
-| ALEX average depth after bulk load | longitudes 1.01, lognormal 1.80 | | |
+| ALEX data nodes after bulk load (read-only) | longitudes 4,450, lognormal 757 | | |
+| ALEX average depth after bulk load (read-only) | longitudes 1.01, lognormal 1.80 | | |
 
 ## Differences from the paper
 
@@ -69,4 +70,5 @@ Expected values are from the paper. "Up to" means the best case across its four 
 | Datasets | longitudes, longlat, lognormal, YCSB | longitudes, lognormal |
 | Longitudes size | 1B keys | 200M keys |
 | Workloads | read-only, read-heavy, write-heavy, range scan, write-only | read-only, read-heavy, write-heavy |
+| ALEX expected inserts | not stated; the released benchmark uses the default (100%) | each workload's insert fraction |
 | B+Tree code | STX | STX, with a patched copy that turns its disabled binary search back on. The STX author [found linear search faster on small pages](http://panthema.net/2013/0504-STX-B+Tree-Binary-vs-Linear-Search) (up to 256 B), but we found no stated reason for turning binary search off on larger ones. Without it, large pages are slowed by checking keys one by one. |

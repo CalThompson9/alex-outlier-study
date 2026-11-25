@@ -87,7 +87,7 @@ void report_structure(Json& json, AlexIndex<Key, Value>& index, const std::strin
   std::vector<size_t> errors(40);
   double depth_sum = 0;
   size_t keys = 0, inner = 0;
-  int max_depth = 0;
+  int max_depth = 0, expansions = tree.stats_.num_expand_and_scales;
   Tree::NodeIterator it(&tree);
   for (; !it.is_end(); it.next()) {
     auto* node = it.current();
@@ -100,6 +100,7 @@ void report_structure(Json& json, AlexIndex<Key, Value>& index, const std::strin
     depth_sum += double(leaf->level_) * leaf->num_keys_;
     keys += size_t(leaf->num_keys_);
     max_depth = std::max<int>(max_depth, leaf->level_);
+    expansions += leaf->num_resizes_;
     for (int i = 0; i < leaf->data_capacity_; i++)
       if (leaf->check_exists(i))
         errors[size_t(log2_bucket(std::abs(leaf->predict_position(leaf->get_key(i)) - i)))]++;
@@ -113,7 +114,7 @@ void report_structure(Json& json, AlexIndex<Key, Value>& index, const std::strin
   json.add(prefix + "median_dn_bytes", sizes[sizes.size() / 2]);
   json.add(prefix + "max_dn_bytes", sizes.back());
   json.list(prefix + "errors", errors);
-  json.add(prefix + "expand_scale", int(tree.stats_.num_expand_and_scales));
+  json.add(prefix + "expand_scale", expansions);
   json.add(prefix + "expand_retrain", int(tree.stats_.num_expand_and_retrains));
   json.add(prefix + "split_sideways", int(tree.stats_.num_sideways_splits));
   json.add(prefix + "split_downwards", int(tree.stats_.num_downward_splits));
@@ -212,6 +213,7 @@ int main(int argc, char** argv) {
   try {
     if (name == "alex") {
       AlexIndex<Key, Value> index;
+      index.tree().set_expected_insert_frac(cfg.num("insert_frac", 1));
       run(index, cfg);
     } else if (name == "btree") {
       if (cfg.str("search", "binary") == "linear") run_paged<BTreeLinear>(cfg, page);
