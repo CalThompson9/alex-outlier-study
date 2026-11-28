@@ -16,6 +16,10 @@ DATASETS = {
     "longlat": ("bench_f64", 100_000_000, 200_000_000),
     "lognormal": ("bench_i64", 100_000_000, 190_000_000),
     "ycsb": ("bench_u64", 100_000_000, 200_000_000),
+    "longitudes_o0.1": ("bench_f64", 100_000_000, 200_000_000),
+    "longitudes_o1": ("bench_f64", 100_000_000, 200_000_000),
+    "lognormal_o0.1": ("bench_i64", 100_000_000, 190_000_000),
+    "lognormal_o1": ("bench_i64", 100_000_000, 190_000_000),
 }
 WORKLOADS = {
     "read_only": dict(reads=1, inserts=0),
