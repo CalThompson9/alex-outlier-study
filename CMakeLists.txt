@@ -29,3 +29,4 @@ endfunction()
 
 add_bench(bench_f64 double)
 add_bench(bench_i64 int64_t)
+add_bench(bench_u64 uint64_t)

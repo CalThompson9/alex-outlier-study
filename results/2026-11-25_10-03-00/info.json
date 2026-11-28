@@ -1,0 +1,6 @@
+{
+  "cpu": "AMD Ryzen 9 9950X3D 16-Core Processor",
+  "core": 2,
+  "started": "2026-11-25T10:03:00",
+  "note": "ALEX was told the share of inserts (insert_frac: 0 read-only, 0.05 read-heavy, 0.5 write-heavy)"
+}

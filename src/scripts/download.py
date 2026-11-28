@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 DATASETS = {
     "longitudes": ("1zc90sD6Pze8UM_XYDmNjzPLqmKly8jKl", 200_000_000),
+    "longlat": ("1mH-y_PcLQ6p8kgAz9SB7ME4KeYAfRfmR", 200_000_000),
     "lognormal": ("1y-UBf8CuuFgAZkUg_2b_G8zh4iF_N-mq", 190_000_000),
+    "ycsb": ("1Q89-v4FJLEwIKL3YY3oCeOEs0VUuv5bD", 200_000_000),
 }
 
 

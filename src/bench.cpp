@@ -213,7 +213,6 @@ int main(int argc, char** argv) {
   try {
     if (name == "alex") {
       AlexIndex<Key, Value> index;
-      index.tree().set_expected_insert_frac(cfg.num("insert_frac", 1));
       run(index, cfg);
     } else if (name == "btree") {
       if (cfg.str("search", "binary") == "linear") run_paged<BTreeLinear>(cfg, page);
