@@ -11,7 +11,7 @@ for name, (dtype, n) in SETS.items():
         m = int(n * frac)
         k = keys.copy()
         pos = rng.choice(n, size=m, replace=False)
-        vals = np.linspace(hi + span * 100 / m, hi + span * 100, m)
+        vals = hi + span * 10 ** rng.uniform(-3, 2, m)
         if dtype == "<i8":
             vals = np.round(vals).astype(np.int64)
         vals = vals.astype(dtype)
