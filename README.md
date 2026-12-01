@@ -13,6 +13,7 @@ A B+Tree finds a key by following signposts down a tree. ALEX instead fits simpl
 | `src/indexes` | adapters for both indexes |
 | `src/bench.cpp` | workload harness |
 | `src/scripts` | download, make outliers, build, run |
+| `charts` | the README's charts |
 
 ## Datasets
 
@@ -81,7 +82,7 @@ python src/scripts/run.py --core 18    # 32 MB cache
 
 The two groups of cores also run at slightly different clock speeds, so a gap between them is not only down to the cache.
 
-Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput and index and data size; ALEX runs in `main` add node counts, depth, the size and fanout of the largest inner node and the root, expansions and prediction errors. ALEX keeps its default settings, as in the authors' benchmark.
+Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput, in Mops/s (millions of lookups and inserts per second), and index and data size; ALEX runs in `main` add node counts, depth, the size and fanout of the largest inner node and the root, expansions and prediction errors. ALEX keeps its default settings, as in the authors' benchmark.
 
 The authors' own benchmark is also built, as `build/alex_benchmark`.
 
@@ -120,6 +121,11 @@ Expected values are from the paper. "Up to" means the best case across its four 
 | ALEX average depth after bulk load (read-only) | longitudes 1.01, lognormal 1.80 | 1.00 | 1.26 | 1.46 | 2.00 |
 | Keys whose position ALEX guessed exactly after loading | not reported | 49% | 37% | 69% | 57% |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/baseline_dark.svg">
+  <img alt="Column chart of ALEX's speed divided by the B+Tree's on longitudes, longlat, lognormal and YCSB for the three workloads; ALEX is 1.7 to 3.8 times faster, below the paper's best case of 4.1 times" src="charts/baseline_light.svg">
+</picture>
+
 ALEX was faster and had a smaller index in every test, on all four of the paper's datasets, so the paper's main result holds. It was 1.7 to 3.8 times faster. On YCSB, its index was up to about 3,500 times smaller, which matches the paper's "up to 2000×". The paper's large size savings therefore come from YCSB, a dataset whose keys are spread so evenly that ALEX needs only 260 data nodes for 100M keys. Longlat was the hardest dataset for ALEX: it built the most data nodes, guessed the fewest positions exactly and had the smallest lead in every workload. Across the four datasets, the harder the data was to learn, the smaller ALEX's lead over the B+Tree, which is the pattern our outlier experiment tests. Counting the stored data as well as the index, ALEX still used 25–34% more memory than the B+Tree on read-only.
 
 The PC slowed down during parts of this session, so speeds varied by up to 30% between repeats. Each ALEX run is followed straight away by its B+Tree run, so both slowed together and the speed-up within each repeat varied far less: within 5% in 9 of the 12 tests, and up to 17% in longitudes write-heavy, lognormal read-heavy and lognormal write-heavy. Treat the exact Mops/s values with care, and the speed-ups as reliable to about one decimal place.
@@ -146,9 +152,14 @@ Medians of three runs on core 18 of the same Ryzen 9 9950X3D, from `results/2026
 | Lognormal: data nodes, average depth | 1,357, 1.46 | 2,564, 1.94 | 2,232, 1.47 |
 | Lognormal: keys predicted within 8 positions | 100% | 100% | 87% |
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="charts/outliers_dark.svg">
+  <img alt="Six line charts, one per dataset and workload, of how ALEX's lead over the B+Tree changes at 0.1%, 1% and 5% outliers; in-range outliers cut it by 16 to 22% at 5%, above-max outliers by 3 to 8%" src="charts/outliers_light.svg">
+</picture>
+
 In-range outliers shrink ALEX's lead, and more of them shrink it more. At 0.1% they made no difference, at 1% ALEX was about 5% slower, and at 5% it was 17–23% slower. The B+Tree's speed stayed within 2% throughout, so ALEX's lead fell by 16–22% at 5%. The pattern is the same on both datasets and all three workloads, which supports our hypothesis, although ALEX was still 2.4–3.3 times faster than the B+Tree. The clusters make ALEX's position guesses worse (85–87% within 8 positions instead of 98–100%) without much change to its structure, so its models simply fit the data less well.
 
-Above-max outliers barely mattered. On longitudes, ALEX's lead fell by about 6% as soon as there were any, with no further change from 0.1% to 5%. On lognormal, it fell by only 2–5%, and only at 5%. ALEX moves these outliers into nodes of their own, adding a level for some keys, and its guesses for the normal keys stay as accurate as before. Their main cost is size: on longitudes, ALEX's index grew from 5.4 to 17.5 MiB in read-heavy and write-heavy runs, because inserting keys beyond the bulk-loaded range made ALEX enlarge its root from 4 to 16 MiB. In-range outliers did not grow the index.
+Above-max outliers barely mattered. On longitudes, ALEX's lead fell by 5–8% in read-only and write-heavy and 2–3% in read-heavy as soon as there were any, changing little from 0.1% to 5%. On lognormal, it fell by only 3–4%, and only at 5%. ALEX moves these outliers into nodes of their own, adding a level for some keys, and its guesses for the normal keys stay as accurate as before. Their main cost is size: on longitudes, ALEX's index grew from 5.4 to 17.5 MiB in read-heavy and write-heavy runs, because inserting keys beyond the bulk-loaded range made ALEX enlarge its root from 4 to 16 MiB. In-range outliers did not grow the index.
 
 Lognormal's in-range clusters are less dense than longitudes' (about 20 vs 100 times the usual number of keys in that spot, because lognormal keys are whole numbers), yet the effect was about the same, so the number of outliers seems to matter more than how tightly they are packed. In lognormal above-max 1% write-heavy, ALEX ended up with a new root of 2 children above its old one; the depth figures for that case probably miss this extra level, though its speed was not affected.
 
