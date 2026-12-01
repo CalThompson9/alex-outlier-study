@@ -82,17 +82,21 @@ void report_structure(Json& json, I&, const std::string&) {}
 void report_structure(Json& json, AlexIndex<Key, Value>& index, const std::string& prefix) {
   using Tree = AlexIndex<Key, Value>::Tree;
   using Data = Tree::data_node_type;
+  using Model = Tree::model_node_type;
   auto& tree = index.tree();
   std::vector<double> sizes;
   std::vector<size_t> errors(40);
   double depth_sum = 0;
-  size_t keys = 0, inner = 0;
+  size_t keys = 0, inner = 0, max_inner_bytes = 0, max_inner_fanout = 0;
   int max_depth = 0, expansions = tree.stats_.num_expand_and_scales;
   Tree::NodeIterator it(&tree);
   for (; !it.is_end(); it.next()) {
     auto* node = it.current();
     if (!node->is_leaf_) {
       inner++;
+      auto* model = static_cast<Model*>(node);
+      max_inner_bytes = std::max(max_inner_bytes, size_t(model->node_size()));
+      max_inner_fanout = std::max(max_inner_fanout, size_t(model->num_children_));
       continue;
     }
     auto* leaf = static_cast<Data*>(node);
@@ -109,6 +113,10 @@ void report_structure(Json& json, AlexIndex<Key, Value>& index, const std::strin
   json.add(prefix + "avg_depth", depth_sum / double(keys));
   json.add(prefix + "max_depth", max_depth);
   json.add(prefix + "inner_nodes", inner);
+  json.add(prefix + "max_inner_bytes", max_inner_bytes);
+  json.add(prefix + "max_inner_fanout", max_inner_fanout);
+  json.add(prefix + "root_fanout",
+           tree.root_node_->is_leaf_ ? size_t(0) : size_t(static_cast<Model*>(tree.root_node_)->num_children_));
   json.add(prefix + "data_nodes", sizes.size());
   json.add(prefix + "min_dn_bytes", sizes.front());
   json.add(prefix + "median_dn_bytes", sizes[sizes.size() / 2]);

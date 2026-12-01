@@ -12,7 +12,7 @@ A B+Tree finds a key by following signposts down a tree. ALEX instead fits simpl
 | `third_party/stx-btree` | [bingmann/stx-btree](https://github.com/bingmann/stx-btree) @ `eff5e36`, unmodified |
 | `src/indexes` | adapters for both indexes |
 | `src/bench.cpp` | workload harness |
-| `src/scripts` | download, build, run |
+| `src/scripts` | download, make outliers, build, run |
 
 ## Datasets
 
@@ -27,39 +27,48 @@ All four come from the ALEX authors. None contain repeated keys, and all are in 
 
 ## Setup
 
-Needs an x86-64 CPU, Python 3.10+, about 8 GB of free RAM and 7 GB of disk. The compiler (Zig/Clang) and CMake come from pip.
+Needs an x86-64 CPU, Python 3.10+, about 8 GB of free RAM and 25 GB of disk (7 GB without the outlier datasets). The compiler (Zig/Clang) and CMake come from pip.
 
 ```sh
 python -m venv .venv
 .venv\Scripts\Activate.ps1        # Linux: source .venv/bin/activate
 pip install -r requirements.txt
 python src/scripts/download.py
+python src/scripts/make_outliers.py
 python src/scripts/build.py
 ```
 
-`download.py` fetches the authors' four datasets (6.3 GB).
+`download.py` fetches the authors' four datasets (6.3 GB). `make_outliers.py` makes the outlier copies of longitudes and lognormal (18.7 GB, see [Outliers](#outliers)).
 
 ## Run
 
 ```sh
-python src/scripts/run.py --core 2
+python src/scripts/run.py --core 18                    # baseline comparison
+python src/scripts/run.py --core 18 --mode outliers    # outlier comparison
 ```
 
-`--core` pins to one logical CPU. Each time you run `run.py`, it makes a new folder named after the start time, such as `results/2026-11-27_18-30-05/`, holding:
+`--core` pins to one logical CPU. We use core 18, whose 32 MB L3 cache is closer to the paper's setup (see [Cache size](#cache-size)). `--mode` picks the datasets:
+
+| Mode | Datasets |
+|---|---|
+| `baseline` (default) | longitudes, longlat, lognormal and YCSB, to compare ALEX and the B+Tree as in the paper |
+| `outliers` | longitudes and lognormal, each with 0%, 0.1% and 1% outliers (see [Outliers](#outliers)) |
+
+`run.py` stops straight away if a dataset file for the mode is missing. Each time you run it, it makes a new folder named after the start time and mode, such as `results/2026-11-27_18-30-05_outliers/`, holding:
 
 | File | Contents |
 |---|---|
-| `info.json` | CPU name, core and start time |
+| `info.json` | mode, CPU name, core and start time |
 | `tune.jsonl` | one line per B+Tree tuning run |
 | `main.jsonl` | one line per ALEX or B+Tree run in `main` |
 
 | Experiment | Runs |
 |---|---|
-| `tune` | tries different B+Tree page sizes and search modes and keeps the fastest, so ALEX is compared against a B+Tree at its best (204 runs of 5 s) |
-| `main` | ALEX and the tuned B+Tree on each dataset and workload, three times each (72 runs of up to 60 s). Uses the `tune` results from the same folder. |
-| `summary` | prints the median speed, index size and ALEX data nodes of the `main` runs. Uses the latest folder unless given `--folder` |
+| `tune` | tries different B+Tree page sizes and search modes and keeps the fastest, so ALEX is compared against a B+Tree at its best (51 runs of 5 s per dataset) |
+| `main` | ALEX and the tuned B+Tree on each dataset and workload, three times each (18 runs of up to 60 s per dataset). Uses the `tune` results from the same folder. |
+| `summary` | prints the median speed, index size and ALEX data nodes of the `main` runs, and in `outliers` mode the [outlier comparison](#outliers). Uses the latest folder of the given mode unless given `--folder` |
 
-With no experiment named, `run.py` runs all three. To run one, name it: `run.py tune --core 2`. To carry on with an interrupted run, pass its folder: `run.py --core 2 --folder 2026-11-27_18-30-05`. Finished runs in that folder are skipped.
+With no experiment named, `run.py` runs all three.
 
 ### Cache size
 
@@ -72,32 +81,32 @@ python src/scripts/run.py --core 18    # 32 MB cache
 
 The two groups of cores also run at slightly different clock speeds, so a gap between them is not only down to the cache.
 
-Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput and index and data size; ALEX runs in `main` add node counts, depth, expansions and prediction errors. ALEX keeps its default settings, as in the authors' benchmark.
+Each run starts from 100M keys. Workloads are read-only, read-heavy (19 reads per insert) and write-heavy (1 read per insert), with Zipfian reads. Results hold throughput and index and data size; ALEX runs in `main` add node counts, depth, the size and fanout of the largest inner node and the root, expansions and prediction errors. ALEX keeps its default settings, as in the authors' benchmark.
 
 The authors' own benchmark is also built, as `build/alex_benchmark`.
 
+## Outliers
+
+The outlier experiment tests whether ALEX's lead over the B+Tree shrinks as its data gets harder to learn. `make_outliers.py` makes copies of longitudes and lognormal in which 0.1%, 1% or 5% of keys are replaced by one of two kinds of outlier:
+
+| Kind | Files | Outliers |
+|---|---|---|
+| Above max | `<dataset>_o0.1.bin`, `_o1.bin`, `_o5.bin` | single keys above the dataset's largest key, by a distance drawn evenly on a log scale between 0.001 and 100 times the dataset's range (for longitudes, the range is 360, so they land between about 180.4 and 36,180) |
+| In range | `<dataset>_i0.1.bin`, `_i1.bin`, `_i5.bin` | clusters of 100 keys, each squeezed in next to a randomly picked existing key, so they sit among the normal keys and follow the data's own density |
+
+Above-max outliers stretch the key range, and ALEX can move them into nodes of their own. In-range clusters put far more keys in one small spot than the data around it has, which bends the straight-line fit of the data node that covers that spot. On longitudes, a cluster's 100 keys are spread evenly across the gap between two neighbouring keys. Lognormal keys are whole numbers, and the median gap between neighbours is only 26, so a cluster takes the free whole numbers of that gap and carries on into the next ones until it has 100, usually spanning about 5 gaps. Clusters never share a gap, and a spot with too few free numbers nearby is skipped.
+
+The replaced keys are picked at random, so about half the outliers are in the first 100M keys that are bulk loaded, and the rest arrive as inserts. Read-only runs therefore see only the first half, while write-heavy runs insert all remaining keys and see both.
+
+Each dataset and kind has its own fixed seed, so the files are the same every time. Each level's outliers are the first part of the next level's, at the same positions and with the same values, so a difference between levels comes from the number of outliers rather than a different random draw. The above-max 0.1% and 1% files are unchanged from before the 5% level was added; its extra outliers come from a separate draw. The script stops without writing a file if it would contain a repeated key, and skips files that already exist; delete a file to make it again.
+
+In `outliers` mode, the B+Tree uses one setting per dataset and workload for all its outlier copies: the setting with the best median speed across the `tune` runs of the dataset and all its copies. The B+Tree only compares keys, so outliers should not change its best setting, and each `tune` run is a single 5 s run that a brief slowdown of the PC can spoil. Pooling them keeps any of that noise out of the comparison between levels. `summary` counts only B+Tree runs that used the pooled setting.
+
 ## Results
 
-### Two datasets, core 2 (96 MB cache), ALEX told the share of inserts
+### Baseline
 
-Expected values are from the paper. "Up to" means the best case across its four datasets. Actual values are medians of three runs on one core (`--core 2`) of a Ryzen 9 9950X3D, from `results/2026-11-25_10-03-00`. That run used an older setup that told ALEX the share of inserts to expect (0% read-only, 5% read-heavy, 50% write-heavy); ALEX now keeps its default. Brackets show ALEX vs B+Tree. Our index sizes are per key, since the two indexes can finish with different numbers of keys.
-
-| ALEX vs B+Tree | Expected | Actual (longitudes) | Actual (lognormal) |
-|---|---|---|---|
-| Throughput, read-only | up to 4.1× higher | 2.7× higher (15.74 vs 5.87 Mops/s) | 2.5× higher (15.74 vs 6.28 Mops/s) |
-| Throughput, read-heavy | up to 4.0× higher (one figure for all read-write workloads) | 3.1× higher (14.00 vs 4.45 Mops/s) | 3.2× higher (15.24 vs 4.75 Mops/s) |
-| Throughput, write-heavy | up to 4.0× higher (same figure), with a smaller lead than read-heavy | 2.7× higher (8.57 vs 3.22 Mops/s) | 3.1× higher (10.44 vs 3.35 Mops/s) |
-| Index size, read-only | up to 800× smaller | 26× smaller (0.020 vs 0.516 bytes/key) | 22× smaller (0.023 vs 0.516 bytes/key) |
-| Index size, read-heavy | up to 2000× smaller (one figure for all read-write workloads) | 17× smaller (0.073 vs 1.248 bytes/key) | 5.7× smaller (0.117 vs 0.665 bytes/key) |
-| Index size, write-heavy | up to 2000× smaller (same figure) | 19× smaller (0.056 vs 1.067 bytes/key) | 6.0× smaller (0.090 vs 0.540 bytes/key) |
-| ALEX data nodes after bulk load (read-only) | longitudes 4,450, lognormal 757 | 8,795 | 1,028 |
-| ALEX average depth after bulk load (read-only) | longitudes 1.01, lognormal 1.80 | 1.00 | 1.79 |
-
-ALEX was faster and had a smaller index in every test, so the paper's main result holds. It was 2.5 to 3.2 times faster, with repeats within about 3% of each other, and its lead was smaller on write-heavy than on read-heavy, as the paper found. The size savings were far below the paper's best cases. They are also approximate, because two B+Tree page sizes were nearly tied for fastest in some tests and the larger one roughly halves the B+Tree's index. A smaller index also does not always mean less memory: counting the stored data, ALEX used about 34% more than the B+Tree on read-only. ALEX's depth matches the paper closely, but it built more data nodes, about twice as many on longitudes. After loading, it guessed the exact position of 69% of lognormal keys but only 48% of longitudes keys, so longitudes is the harder dataset to learn.
-
-### Four datasets, core 18 (32 MB cache), ALEX on default settings
-
-Actual values are medians of three runs on core 18 of the same Ryzen 9 9950X3D, from `results/2026-11-27_18-19-08`. Core 18 has a 32 MB L3 cache instead of core 2's 96 MB. ALEX keeps its default settings, as in the authors' benchmark. Brackets show ALEX vs B+Tree, as above.
+Expected values are from the paper. "Up to" means the best case across its four datasets. Actual values are medians of three runs on core 18 (32 MB L3 cache) of a Ryzen 9 9950X3D, from `results/2026-11-27_18-19-08`. ALEX keeps its default settings, as in the authors' benchmark. Brackets show ALEX vs B+Tree. Our index sizes are per key, since the two indexes can finish with different numbers of keys.
 
 | ALEX vs B+Tree | Expected | Actual (longitudes) | Actual (longlat) | Actual (lognormal) | Actual (YCSB) |
 |---|---|---|---|---|---|
@@ -111,11 +120,37 @@ Actual values are medians of three runs on core 18 of the same Ryzen 9 9950X3D, 
 | ALEX average depth after bulk load (read-only) | longitudes 1.01, lognormal 1.80 | 1.00 | 1.26 | 1.46 | 2.00 |
 | Keys whose position ALEX guessed exactly after loading | not reported | 49% | 37% | 69% | 57% |
 
-ALEX was again faster and had a smaller index in every test, now on all four of the paper's datasets. It was 1.7 to 3.8 times faster. On YCSB, its index was up to about 3,500 times smaller, which matches the paper's "up to 2000×". The paper's large size savings therefore come from YCSB, a dataset whose keys are spread so evenly that ALEX needs only 260 data nodes for 100M keys. Longlat was the hardest dataset for ALEX: it built the most data nodes, guessed the fewest positions exactly and had the smallest lead in every workload. Across the four datasets, the harder the data was to learn, the smaller ALEX's lead over the B+Tree, which is the pattern our outlier experiment tests. Counting the stored data as well as the index, ALEX still used 25–34% more memory than the B+Tree on read-only.
+ALEX was faster and had a smaller index in every test, on all four of the paper's datasets, so the paper's main result holds. It was 1.7 to 3.8 times faster. On YCSB, its index was up to about 3,500 times smaller, which matches the paper's "up to 2000×". The paper's large size savings therefore come from YCSB, a dataset whose keys are spread so evenly that ALEX needs only 260 data nodes for 100M keys. Longlat was the hardest dataset for ALEX: it built the most data nodes, guessed the fewest positions exactly and had the smallest lead in every workload. Across the four datasets, the harder the data was to learn, the smaller ALEX's lead over the B+Tree, which is the pattern our outlier experiment tests. Counting the stored data as well as the index, ALEX still used 25–34% more memory than the B+Tree on read-only.
 
 The PC slowed down during parts of this session, so speeds varied by up to 30% between repeats. Each ALEX run is followed straight away by its B+Tree run, so both slowed together and the speed-up within each repeat varied far less: within 5% in 9 of the 12 tests, and up to 17% in longitudes write-heavy, lognormal read-heavy and lognormal write-heavy. Treat the exact Mops/s values with care, and the speed-ups as reliable to about one decimal place.
 
-Both indexes were slower than on core 2, but the B+Tree lost more speed (for example, 27% on longitudes read-only, against 12% for ALEX), so ALEX's lead grew on the smaller cache. This session also changed ALEX's settings, so part of that change may come from the settings rather than the cache. A matching session on core 2 would separate the two. ALEX's structure after loading does not depend on the CPU. With default settings it built more data nodes than when told the share of inserts (14,221 vs 8,795 on longitudes, 1,357 vs 1,028 on lognormal), moving further from the paper. Lognormal's depth also moved away from the paper's (1.46 vs 1.80). So the setting does not explain why we build more data nodes than the paper. The smaller longitudes dataset (200M keys vs 1B) is the most likely remaining reason.
+ALEX's structure after loading does not depend on the CPU. It built more data nodes than the paper (14,221 vs 4,450 on longitudes, 1,357 vs 757 on lognormal), and lognormal's depth differs from the paper's (1.46 vs 1.80). The smaller longitudes dataset (200M keys vs 1B) is the most likely reason for the gap on longitudes.
+
+### Outliers
+
+Medians of three runs on core 18 of the same Ryzen 9 9950X3D, from `results/2026-11-30_21-59-16_outliers`. Pooled tuning picked 512 B pages with linear search for every dataset and workload, so the B+Tree is the same in every test. The three repeats of each test agreed to within 4%, except one B+Tree run slowed by the PC (longitudes in range 5% write-heavy, repeat 3), which the median leaves out. The table shows ALEX's speed divided by the B+Tree's.
+
+| ALEX ÷ B+Tree | No outliers | Above max 0.1% / 1% / 5% | In range 0.1% / 1% / 5% |
+|---|---|---|---|
+| Longitudes, read-only | 3.19× | 2.99× / 3.02× / 2.94× | 3.17× / 2.98× / 2.65× |
+| Longitudes, read-heavy | 3.60× | 3.53× / 3.53× / 3.51× | 3.64× / 3.46× / 3.01× |
+| Longitudes, write-heavy | 2.91× | 2.73× / 2.76× / 2.70× | 2.89× / 2.76× / 2.40× |
+| Lognormal, read-only | 3.08× | 3.01× / 3.05× / 2.94× | 3.12× / 2.94× / 2.57× |
+| Lognormal, read-heavy | 3.88× | 3.87× / 3.84× / 3.74× | 3.84× / 3.70× / 3.25× |
+| Lognormal, write-heavy | 3.73× | 3.78× / 3.73× / 3.63× | 3.71× / 3.52× / 2.90× |
+
+| ALEX after bulk load (read-only) | No outliers | Above max 5% | In range 5% |
+|---|---|---|---|
+| Longitudes: data nodes, average depth | 14,221, 1.00 | 7,087, 1.17 | 14,955, 1.00 |
+| Longitudes: keys predicted within 8 positions | 98% | 97% | 85% |
+| Lognormal: data nodes, average depth | 1,357, 1.46 | 2,564, 1.94 | 2,232, 1.47 |
+| Lognormal: keys predicted within 8 positions | 100% | 100% | 87% |
+
+In-range outliers shrink ALEX's lead, and more of them shrink it more. At 0.1% they made no difference, at 1% ALEX was about 5% slower, and at 5% it was 17–23% slower. The B+Tree's speed stayed within 2% throughout, so ALEX's lead fell by 16–22% at 5%. The pattern is the same on both datasets and all three workloads, which supports our hypothesis, although ALEX was still 2.4–3.3 times faster than the B+Tree. The clusters make ALEX's position guesses worse (85–87% within 8 positions instead of 98–100%) without much change to its structure, so its models simply fit the data less well.
+
+Above-max outliers barely mattered. On longitudes, ALEX's lead fell by about 6% as soon as there were any, with no further change from 0.1% to 5%. On lognormal, it fell by only 2–5%, and only at 5%. ALEX moves these outliers into nodes of their own, adding a level for some keys, and its guesses for the normal keys stay as accurate as before. Their main cost is size: on longitudes, ALEX's index grew from 5.4 to 17.5 MiB in read-heavy and write-heavy runs, because inserting keys beyond the bulk-loaded range made ALEX enlarge its root from 4 to 16 MiB. In-range outliers did not grow the index.
+
+Lognormal's in-range clusters are less dense than longitudes' (about 20 vs 100 times the usual number of keys in that spot, because lognormal keys are whole numbers), yet the effect was about the same, so the number of outliers seems to matter more than how tightly they are packed. In lognormal above-max 1% write-heavy, ALEX ended up with a new root of 2 children above its old one; the depth figures for that case probably miss this extra level, though its speed was not affected.
 
 ## Differences from the paper
 
@@ -132,8 +167,8 @@ Both indexes were slower than on core 2, but the B+Tree lost more speed (for exa
 - [x] Set up ALEX, the STX B+Tree and the datasets
 - [x] Reproduce ALEX's throughput and index size results against the B+Tree
 - [ ] Literature review: Kraska et al. (RMI), ALEX and the papers they build on
-- [ ] Decide the number and placement of outliers, and confirm the dataset sizes
-- [ ] Create copies of longitudes and lognormal with increasing amounts of outliers
-- [ ] Run ALEX and the B+Tree on the regular and outlier datasets, using the same machine and core
-- [ ] Analyse how ALEX's speed changes as outliers increase, and whether its lead over the B+Tree shrinks (our hypothesis)
+- [x] Decide the number and placement of outliers, and confirm the dataset sizes
+- [x] Script to create copies of longitudes and lognormal with increasing amounts of outliers (`make_outliers.py`)
+- [x] Run ALEX and the B+Tree on the regular and outlier datasets, using the same machine and core
+- [x] Analyse how ALEX's speed changes as outliers increase, and whether its lead over the B+Tree shrinks (our hypothesis)
 - [ ] Make charts, then write the report and presentation
