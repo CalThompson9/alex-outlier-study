@@ -53,7 +53,7 @@ python src/scripts/run.py --core 18 --mode outliers    # outlier comparison
 | Mode | Datasets |
 |---|---|
 | `baseline` (default) | longitudes, longlat, lognormal and YCSB, to compare ALEX and the B+Tree as in the paper |
-| `outliers` | longitudes and lognormal, each with 0%, 0.1% and 1% outliers (see [Outliers](#outliers)) |
+| `outliers` | longitudes and lognormal, each with no outliers and with 0.1%, 1% and 5% outliers of both kinds (see [Outliers](#outliers)) |
 
 `run.py` stops straight away if a dataset file for the mode is missing. Each time you run it, it makes a new folder named after the start time and mode, such as `results/2026-11-27_18-30-05_outliers/`, holding:
 
